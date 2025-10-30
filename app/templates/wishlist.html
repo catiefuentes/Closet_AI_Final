@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Wish List</h1>
+
+<form action="{{ url_for('main.wishlist_add') }}" method="post" style="margin-bottom:16px">
+  <input name="title" placeholder="camel trench coat" required style="min-width:260px">
+  <input name="attrs" placeholder="belted, knee-length">
+  <select name="vendor"><option>Amazon</option><option>Macys</option><option>Kohls</option><option>HM</option></select>
+  <input name="best_url" placeholder="https://...product" required style="min-width:280px">
+  <input name="image_url" placeholder="https://...image(optional)">
+  <button type="submit">Save Wish Item</button>
+</form>
+
+<ul>
+{% for w in wishes %}
+  {% set q = (w.title ~ ' ' ~ (w.attrs or '')) %}
+  {% set encoded = q|urlencode %}
+  <li style="margin-bottom:10px">
+    <strong>{{ w.title }}</strong> — {{ w.vendor or '' }}
+    {% if w.best_url %}<a href="{{ w.best_url }}" target="_blank">View</a>{% endif %}
+    <div class="muted">{{ w.attrs or '' }}</div>
+    <div class="muted">
+      Quick search:
+      <a target="_blank" href="https://www.google.com/search?tbm=shop&q={{ encoded }}+site:amazon.com">Amazon</a> ·
+      <a target="_blank" href="https://www.google.com/search?tbm=shop&q={{ encoded }}+site:macys.com">Macy's</a> ·
+      <a target="_blank" href="https://www.google.com/search?tbm=shop&q={{ encoded }}+site:kohls.com">Kohl's</a> ·
+      <a target="_blank" href="https://www.google.com/search?tbm=shop&q={{ encoded }}+site:hm.com">H&M</a>
+    </div>
+  </li>
+{% endfor %}
+</ul>
+{% endblock %}

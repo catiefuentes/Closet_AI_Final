@@ -1,0 +1,6 @@
+body { font-family: system-ui, sans-serif; margin: 24px; }
+nav a { margin-right: 16px; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.card { padding: 8px; border: 1px solid #ddd; border-radius: 8px; }
+.flashes li.success { color: green; } .flashes li.error { color: #b00; }
+.muted { color: #666; font-size: 12px; }

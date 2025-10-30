@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Your Closet</h1>
+
+<form method="get" style="margin-bottom:12px">
+  <input name="q" value="{{ q or '' }}" placeholder="search name or tags">
+  <select name="cat">
+    <option {% if cat=='(all)' %}selected{% endif %}>(all)</option>
+    <option {% if cat=='top' %}selected{% endif %}>top</option>
+    <option {% if cat=='bottom' %}selected{% endif %}>bottom</option>
+    <option {% if cat=='dress' %}selected{% endif %}>dress</option>
+    <option {% if cat=='outerwear' %}selected{% endif %}>outerwear</option>
+    <option {% if cat=='shoes' %}selected{% endif %}>shoes</option>
+    <option {% if cat=='bag' %}selected{% endif %}>bag</option>
+    <option {% if cat=='accessory' %}selected{% endif %}>accessory</option>
+  </select>
+  <button type="submit">Filter</button>
+</form>
+
+<div class="grid">
+  {% for it in items %}
+    <div class="card">
+      <strong>{{ it.name }}</strong><br>
+      <em>{{ it.category }}</em><br>
+      {% if it.image_url %}
+        <img src="{{ it.image_url }}" style="max-width:180px; margin-top:6px">
+      {% endif %}
+      <div class="muted">
+        {{ it.color or '-' }} • {{ it.season or 'all' }} • warmth {{ it.warmth or 0 }}
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

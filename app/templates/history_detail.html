@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>History #{{ r.id }}</h1>
+
+<p><strong>Type:</strong> {{ r.kind }}</p>
+<p><strong>City:</strong> {{ r.city }}</p>
+<p><strong>Season:</strong> {{ r.season or '-' }}</p>
+<p><strong>Goal:</strong> {{ r.goal or '-' }}</p>
+<p><strong>Created:</strong> {{ r.created_at }}</p>
+
+{% if r.assistant_note %}
+  <h3>Assistant note</h3>
+  <p>{{ r.assistant_note }}</p>
+{% endif %}
+
+{% if r.rationale %}
+  <h3>Rationale</h3>
+  <p>{{ r.rationale }}</p>
+{% endif %}
+
+{% if r.image_url %}
+  <h3>Image</h3>
+  <img src="{{ r.image_url }}" style="max-width:420px;border-radius:8px">
+{% endif %}
+
+<h3>Data</h3>
+<details open><summary><strong>Weather</strong></summary><pre>{{ r.weather }}</pre></details>
+<details><summary><strong>Picked categories</strong></summary><pre>{{ r.picked_categories }}</pre></details>
+<details><summary><strong>Outfit</strong></summary><pre>{{ r.outfit }}</pre></details>
+<details><summary><strong>Trend keywords</strong></summary><pre>{{ r.trend_keywords }}</pre></details>
+<details><summary><strong>Shopping</strong></summary><pre>{{ r.shopping }}</pre></details>
+
+<p style="margin-top:12px;"><a href="{{ url_for('main.history') }}">Back to History</a></p>
+{% endblock %}

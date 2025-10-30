@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Closet AI</h1>
+
+<h2>Add Item</h2>
+<form action="{{ url_for('main.add_item') }}" method="post" enctype="multipart/form-data" style="margin-bottom:20px">
+  <input name="name" placeholder="Beige Knit Sweater" required>
+  <select name="category" required>
+    <option>top</option><option>bottom</option><option>dress</option>
+    <option>outerwear</option><option>shoes</option><option>bag</option><option>accessory</option>
+  </select>
+  <input name="color" placeholder="beige">
+  <select name="season"><option>all</option><option>spring</option><option>summer</option><option>fall</option><option>winter</option></select>
+  <input name="style" placeholder="casual">
+  <input name="fit" placeholder="standard">
+  <input name="tags" placeholder="ribbed, button-up">
+  <input name="warmth" type="number" min="0" max="3" value="0" style="width:60px">
+  <input type="file" name="photo" accept="image/*" required>
+  <button type="submit">Save Item</button>
+</form>
+
+<h2>AI Outfit Assistant</h2>
+<form id="rec-form" style="display:flex; gap:8px; flex-wrap:wrap">
+  <input name="city" placeholder="City (e.g., Buffalo, NY)" style="min-width:260px">
+  <input name="desc" placeholder="What's the occasion or vibe? (e.g., fall brunch, comfy but polished)" style="min-width:420px; flex:1">
+  <button type="submit">Recommend</button>
+</form>
+<pre id="rec-output" style="background:#f7f7f7; padding:12px; border-radius:8px; margin-top:12px"></pre>
+
+<h2>Trend-Aware Suggestions</h2>
+<form id="trend-form" style="display:flex; gap:8px; flex-wrap:wrap">
+  <input name="city" placeholder="City (e.g., Buffalo, NY)" style="min-width:260px">
+  <select name="season">
+    <option value="">auto</option>
+    <option>spring</option><option>summer</option><option>fall</option><option>winter</option>
+  </select>
+  <input name="goal" placeholder="What’s the vibe? e.g., 'quiet luxury for office', 'date night cozy' " style="min-width:420px; flex:1">
+  <button type="submit">Get Trend Picks</button>
+</form>
+<div id="trend-output" style="background:#f7f7f7; padding:12px; border-radius:8px; margin-top:12px"></div>
+
+<script>
+const form = document.getElementById('rec-form');
+const out = document.getElementById('rec-output');
+
+function show(obj) {
+  out.textContent = typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2);
+}
+
+form.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  out.textContent = "Thinking...";
+  try {
+    const fd = new FormData(form);
+    const res = await fetch("{{ url_for('main.recommend') }}", { method:'POST', body: fd });
+    const data = await res.json();
+
+    if (!data.ok) {
+      show("Sorry, I couldn't generate a recommendation.\n\nError: " + (data.error || "unknown"));
+      return;
+    }
+
+    const pretty =
+`City: ${data.city}
+Weather: min ${data.weather.t_min}°F / max ${data.weather.t_max}°F, precip ${data.weather.precip}%
+
+Outfit (categories picked): ${data.picked_categories.join(", ")}
+
+Why: ${data.rationale}
+Assistant: ${data.assistant_note}
+`;
+    show(pretty);
+  } catch (err) {
+    show("Network or parsing error:\n" + err);
+  }
+});
+
+// ----- Trend form -----
+const trendForm = document.getElementById('trend-form');
+const trendOut = document.getElementById('trend-output');
+
+trendForm.addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  trendOut.innerHTML = "Thinking...";
+  try {
+    const fd = new FormData(trendForm);
+    const res = await fetch("{{ url_for('main.trend_recommend') }}", { method:'POST', body: fd });
+    const data = await res.json();
+    if (!data.ok) {
+      trendOut.textContent = "Error: " + (data.error || "unknown");
+      return;
+    }
+    // Build display
+    let html = `
+      <div><strong>City:</strong> ${data.city}</div>
+      <div><strong>Weather:</strong> min ${data.weather.t_min}°F / max ${data.weather.t_max}°F, precip ${data.weather.precip}%</div>
+      <div><strong>Trend keywords:</strong> ${data.trend_keywords.join(", ")}</div>
+      <div style="margin-top:8px;"><strong>Stylist note:</strong> ${data.outfit_note}</div>
+    `;
+    if (data.image_url) {
+      html += `<div style="margin-top:10px;"><img src="${data.image_url}" style="max-width:420px;border-radius:8px"></div>`;
+    }
+    if (Array.isArray(data.shopping) && data.shopping.length) {
+      html += `<div style="margin-top:10px;"><strong>Shopping suggestions:</strong><ul>`;
+      for (const s of data.shopping) {
+        html += `<li>${s.query}: `;
+        html += Object.entries(s.links).map(([name,url]) => `<a href="${url}" target="_blank">${name}</a>`).join(" · ");
+        html += `</li>`;
+      }
+      html += `</ul></div>`;
+    }
+    trendOut.innerHTML = html;
+  } catch (err) {
+    trendOut.textContent = "Network or parsing error: " + err;
+  }
+});
+</script>
+{% endblock %}

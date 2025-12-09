@@ -1,4 +1,3 @@
-# app/ai.py
 import os
 import json
 from .utils import thermal_band  # to help make fallback dynamic
@@ -28,8 +27,8 @@ def style_tip(description: str, weather: dict, picked_categories: list[str]) -> 
             client = OpenAI(api_key=api_key)
             resp = client.chat.completions.create(
                 model="gpt-3.5-turbo",
-                messages=[{"role":"system","content":SYSTEM_PROMPT},
-                          {"role":"user","content":user}],
+                messages=[{"role": "system", "content": SYSTEM_PROMPT},
+                          {"role": "user", "content": user}],
                 temperature=0.7,
                 max_tokens=140,
             )
@@ -119,8 +118,8 @@ def trend_recommendation(goal: str, season: str, city: str, picked_categories: l
             client = OpenAI(api_key=api_key)
             resp = client.chat.completions.create(
                 model="gpt-3.5-turbo",
-                messages=[{"role":"system","content":TRENDS_SYSTEM},
-                          {"role":"user","content":user}],
+                messages=[{"role": "system", "content": TRENDS_SYSTEM},
+                          {"role": "user", "content": user}],
                 temperature=0.8,
                 max_tokens=300,
             )
@@ -170,3 +169,121 @@ def generate_outfit_image(prompt: str) -> str | None:
         return img.data[0].url
     except Exception:
         return None
+
+
+# ---------- Closet RAG stylist (embeddings-based) ----------
+
+RAG_SYSTEM = (
+    "You are a warm, fashion-savvy personal stylist. "
+    "You are helping the user build outfits ONLY from the closet items provided. "
+    "You will be given (a) a user question and (b) a list of closet items. "
+    "Each item has a name, category, color, season, style, fit, and tags. "
+    "Respond in 2–4 short paragraphs. "
+    "1) Briefly acknowledge the question and vibe. "
+    "2) Propose 1–2 complete outfits using specific item names from the list. "
+    "3) Explain WHY those choices work (weather, color palette, vibe). "
+    "Keep it encouraging, practical, and a bit human — not robotic. "
+    "Do not invent items that are not in the list."
+)
+
+def _item_to_doc(item: dict) -> str:
+    """Turn an item row into a descriptive text snippet for embeddings."""
+    parts = [
+        item.get("name") or "Unnamed piece",
+        f"category: {item.get('category') or 'unknown'}",
+    ]
+    if item.get("color"):
+        parts.append(f"color: {item['color']}")
+    if item.get("season"):
+        parts.append(f"season: {item['season']}")
+    if item.get("style"):
+        parts.append(f"style: {item['style']}")
+    if item.get("fit"):
+        parts.append(f"fit: {item['fit']}")
+    if item.get("tags"):
+        parts.append(f"tags: {item['tags']}")
+    return " | ".join(parts)
+
+def _cosine(a, b) -> float:
+    """Simple cosine similarity for 2 vectors."""
+    if not a or not b or len(a) != len(b):
+        return 0.0
+    num = sum(x * y for x, y in zip(a, b))
+    da = sum(x * x for x in a) ** 0.5
+    db = sum(y * y for y in b) ** 0.5
+    if da == 0 or db == 0:
+        return 0.0
+    return num / (da * db)
+
+def closet_rag_answer(question: str, gender: str, items: list[dict]) -> tuple[str, list[dict]]:
+    """
+    RAG-style stylist:
+    - Builds text docs from closet items
+    - Embeds question + docs with OpenAI embeddings
+    - Retrieves top-k items
+    - Calls chat model with those items as context
+
+    Returns: (answer_text, used_items_list)
+    """
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        # Fallback: no key → just a deterministic non-AI response
+        summary_names = ", ".join(it.get("name") for it in items[:6] if it.get("name"))
+        msg = (
+            f"(No API key set; using simple fallback.) Based on your closet, some go-to pieces are: "
+            f"{summary_names or 'your core basics'}. Try mixing a top, bottom, outerwear, and shoes "
+            f"that match the vibe: {question or 'everyday casual'}."
+        )
+        return msg, items[:6]
+
+    from openai import OpenAI
+    client = OpenAI(api_key=api_key)
+
+    # 1) Build docs from items
+    docs = [_item_to_doc(it) for it in items]
+
+    # 2) Embed docs + question
+    emb_docs_resp = client.embeddings.create(
+        model="text-embedding-3-small",
+        input=docs,
+    )
+    emb_docs = [d.embedding for d in emb_docs_resp.data]
+
+    emb_q_resp = client.embeddings.create(
+        model="text-embedding-3-small",
+        input=[question or "outfit ideas"],
+    )
+    emb_q = emb_q_resp.data[0].embedding
+
+    # 3) Score and take top-k items
+    scored = []
+    for it, vec in zip(items, emb_docs):
+        scored.append((_cosine(emb_q, vec), it))
+    scored.sort(key=lambda t: t[0], reverse=True)
+    top_k = [it for _, it in scored[:8]]  # take up to 8 most relevant items
+
+    # 4) Build context string
+    context_lines = []
+    for idx, it in enumerate(top_k, start=1):
+        context_lines.append(f"{idx}. " + _item_to_doc(it))
+    context = "\n".join(context_lines)
+
+    # 5) Chat completion with RAG context
+    user_text = (
+        f"User question: {question or 'Help me build outfits.'}\n"
+        f"Preferred gender/presentation: {gender or 'unisex'}.\n\n"
+        f"Closet items to use (do NOT invent new pieces):\n{context}"
+    )
+
+    chat = client.chat.completions.create(
+        model="gpt-3.5-turbo",
+        messages=[
+            {"role": "system", "content": RAG_SYSTEM},
+            {"role": "user", "content": user_text},
+        ],
+        temperature=0.8,
+        max_tokens=400,
+    )
+    answer = chat.choices[0].message.content.strip()
+
+    return answer, top_k

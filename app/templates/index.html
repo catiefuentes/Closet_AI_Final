@@ -2,6 +2,16 @@
 {% block content %}
 <h1>Closet AI</h1>
 
+{% if session.username %}
+  <p style="text-align:right;">
+    Logged in as <strong>{{ session.username }}</strong> ·
+    <a href="{{ url_for('main.logout') }}">Logout</a>
+  </p>
+{% endif %}
+
+<!-- ========================================================= -->
+<!--  ADD ITEM FORM -->
+<!-- ========================================================= -->
 <h2>Add Item</h2>
 <form action="{{ url_for('main.add_item') }}" method="post" enctype="multipart/form-data" style="margin-bottom:20px">
   <input name="name" placeholder="Beige Knit Sweater" required>
@@ -10,7 +20,9 @@
     <option>outerwear</option><option>shoes</option><option>bag</option><option>accessory</option>
   </select>
   <input name="color" placeholder="beige">
-  <select name="season"><option>all</option><option>spring</option><option>summer</option><option>fall</option><option>winter</option></select>
+  <select name="season">
+    <option>all</option><option>spring</option><option>summer</option><option>fall</option><option>winter</option>
+  </select>
   <input name="style" placeholder="casual">
   <input name="fit" placeholder="standard">
   <input name="tags" placeholder="ribbed, button-up">
@@ -19,6 +31,78 @@
   <button type="submit">Save Item</button>
 </form>
 
+<!-- ========================================================= -->
+<!--  CLOSET GRID -->
+<!-- ========================================================= -->
+<h2>Your Closet</h2>
+<div style="
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));
+    gap:15px;
+    margin:20px 0;
+">
+  {% for item in closet %}
+  <div style="background:white; padding:10px; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.1);">
+      {% if item.image_url %}
+        <img src="{{ item.image_url }}" style="width:100%; border-radius:8px;">
+      {% else %}
+        <div style="width:100%; padding-top:75%; background:#eee; border-radius:8px;"></div>
+      {% endif %}
+      <p style="margin-top:6px; text-align:center;">
+        <strong>{{ item.name }}</strong><br>
+        <small>{{ item.category }}</small>
+      </p>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- ========================================================= -->
+<!--  OUTFIT GENERATOR (BASED ON CLOSET) -->
+<!-- ========================================================= -->
+<h2>Generate Outfit Ideas</h2>
+
+<form id="outfit-form" style="margin-bottom:20px;">
+    <textarea name="prompt"
+              placeholder="Describe the vibe (e.g., date night, streetwear, cozy fall day)"
+              style="width:100%; padding:12px; border-radius:6px; border:1px solid #DDD;"
+              required></textarea>
+
+    <select name="gender" style="margin-top:10px; padding:10px; border-radius:6px;">
+        <option value="women">Women</option>
+        <option value="men">Men</option>
+        <option value="unisex" selected>Unisex</option>
+    </select>
+
+    <button type="submit" style="margin-top:12px; padding:12px 20px;">Generate Outfits</button>
+</form>
+
+<div id="outfit-results"></div>
+
+<!-- ========================================================= -->
+<!--  CLOSET RAG STYLIST -->
+<!-- ========================================================= -->
+<h2>Ask Your Closet (RAG Stylist)</h2>
+
+<form id="rag-form" style="margin-bottom:20px;">
+  <textarea name="question"
+            placeholder="Ask anything, e.g. 'What can I wear for a rainy coffee date?' or 'Help me build a business casual capsule from my closet.'"
+            style="width:100%; padding:12px; border-radius:6px; border:1px solid #DDD;"
+            required></textarea>
+
+  <select name="gender" style="margin-top:10px; padding:10px; border-radius:6px;">
+      <option value="women">Women</option>
+      <option value="men">Men</option>
+      <option value="unisex" selected>Unisex</option>
+  </select>
+
+  <button type="submit" style="margin-top:12px; padding:12px 20px;">Ask Closet Stylist</button>
+</form>
+
+<div id="rag-output" style="background:#f7f7f7; padding:12px; border-radius:8px; white-space:pre-wrap;"></div>
+
+<!-- ========================================================= -->
+<!--  AI OUTFIT ASSISTANT (WEATHER-BASED) -->
+<!-- ========================================================= -->
 <h2>AI Outfit Assistant</h2>
 <form id="rec-form" style="display:flex; gap:8px; flex-wrap:wrap">
   <input name="city" placeholder="City (e.g., Buffalo, NY)" style="min-width:260px">
@@ -27,6 +111,9 @@
 </form>
 <pre id="rec-output" style="background:#f7f7f7; padding:12px; border-radius:8px; margin-top:12px"></pre>
 
+<!-- ========================================================= -->
+<!--  TREND-AWARE SUGGESTIONS -->
+<!-- ========================================================= -->
 <h2>Trend-Aware Suggestions</h2>
 <form id="trend-form" style="display:flex; gap:8px; flex-wrap:wrap">
   <input name="city" placeholder="City (e.g., Buffalo, NY)" style="min-width:260px">
@@ -39,6 +126,9 @@
 </form>
 <div id="trend-output" style="background:#f7f7f7; padding:12px; border-radius:8px; margin-top:12px"></div>
 
+<!-- ========================================================= -->
+<!--  SCRIPT: AI Outfit Assistant -->
+<!-- ========================================================= -->
 <script>
 const form = document.getElementById('rec-form');
 const out = document.getElementById('rec-output');
@@ -115,4 +205,110 @@ trendForm.addEventListener('submit', async (e)=>{
   }
 });
 </script>
+
+<!-- ========================================================= -->
+<!--  SCRIPT: Outfit Generator (uses /generate) -->
+<!-- ========================================================= -->
+<script>
+document.getElementById("outfit-form").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const fd = new FormData(e.target);
+    const container = document.getElementById("outfit-results");
+    container.innerHTML = "Thinking...";
+
+    const response = await fetch("{{ url_for('main.generate') }}", {
+        method: "POST",
+        body: fd
+    });
+
+    const data = await response.json();
+
+    if (data.error) {
+        container.textContent = data.error;
+        return;
+    }
+
+    container.innerHTML = "";
+
+    data.forEach(outfit => {
+        const div = document.createElement("div");
+        div.style = "background:white; padding:15px; margin-top:12px; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.1);";
+
+        // Build pieces grid
+        let piecesHtml = "";
+        if (Array.isArray(outfit.pieces)) {
+            piecesHtml = `
+                <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:8px;">
+                    ${outfit.pieces.map(p => `
+                        <div style="width:120px; text-align:center;">
+                            ${p.image_url
+                                ? `<img src="${p.image_url}" style="width:100%; border-radius:8px;">`
+                                : `<div style="width:100%; padding-top:75%; background:#eee; border-radius:8px;"></div>`
+                            }
+                            <div style="margin-top:4px; font-size:12px;">
+                                <strong>${p.name || ''}</strong><br>
+                                <span>${p.category || ''}</span>
+                            </div>
+                        </div>
+                    `).join("")}
+                </div>
+            `;
+        }
+
+        div.innerHTML = `
+            <h3>${outfit.title}</h3>
+            <p><strong>Vibe:</strong> ${outfit.vibe}</p>
+            <p>${outfit.description}</p>
+            ${piecesHtml}
+            <div style="margin-top:8px;">
+                <strong>Pinterest inspo:</strong><br>
+                ${outfit.links.map(link => `<a href="${link}" target="_blank">${link}</a>`).join("<br>")}
+            </div>
+        `;
+
+        container.appendChild(div);
+    });
+});
+</script>
+
+<!-- ========================================================= -->
+<!--  SCRIPT: Closet RAG Stylist (/closet-rag) -->
+<!-- ========================================================= -->
+<script>
+document.getElementById("rag-form").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const fd = new FormData(e.target);
+    const out = document.getElementById("rag-output");
+    out.textContent = "Thinking with your closet...";
+
+    try {
+        const res = await fetch("{{ url_for('main.closet_rag') }}", {
+            method: "POST",
+            body: fd
+        });
+        const data = await res.json();
+
+        if (!data.ok) {
+            out.textContent = data.error || "Something went wrong.";
+            return;
+        }
+
+        let text = data.answer || "";
+
+        if (Array.isArray(data.items) && data.items.length) {
+            const names = data.items
+                .map(it => `${it.name || '(unnamed)'} (${it.category || 'piece'})`)
+                .join(", ");
+            text += `\n\nPieces I pulled this from: ${names}`;
+        }
+
+        out.textContent = text;
+    } catch (err) {
+        out.textContent = "Network or server error: " + err;
+    }
+});
+</script>
+
 {% endblock %}

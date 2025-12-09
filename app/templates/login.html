@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Welcome to Closet AI</h1>
+<p>Log in so we can keep your session separate from other users.</p>
+
+<form method="POST" style="max-width:320px; margin-top:20px;">
+  <input name="username" placeholder="Username" required
+         style="width:100%; padding:10px; border-radius:8px; border:1px solid #ddd;">
+  <button type="submit" style="margin-top:12px; padding:10px 16px;">Log In</button>
+</form>
+{% endblock %}
